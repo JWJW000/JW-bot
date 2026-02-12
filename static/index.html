@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JW-bot · 本地人格化对话</title>
+  <link rel="icon" type="image/svg+xml" href="/static/favicon.svg" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: '#D4AF37',
+            'brand-light': '#e5c158',
+            surface: '#0a0a0b',
+            panel: '#141416',
+            'panel-elevated': '#1c1c1f',
+            border: '#2a2a2e',
+            mute: '#71717a',
+          },
+          boxShadow: {
+            'glow': '0 0 24px -4px rgba(212, 175, 55, 0.25)',
+            'glow-sm': '0 0 12px -2px rgba(212, 175, 55, 0.2)',
+            'inner-soft': 'inset 0 1px 0 0 rgba(255,255,255,0.04)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    @media (prefers-reduced-motion: reduce) {
+      * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+    }
+    body { background-image: radial-gradient(ellipse 120% 80% at 50% -20%, rgba(212, 175, 55, 0.06), transparent 50%), radial-gradient(ellipse 80% 50% at 80% 50%, rgba(30, 30, 35, 0.8), transparent), radial-gradient(ellipse 60% 40% at 20% 80%, rgba(25, 25, 30, 0.6), transparent); }
+    .scrollbar-thin::-webkit-scrollbar { width: 6px; }
+    .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+    .scrollbar-thin::-webkit-scrollbar-thumb { background: #3f3f46; border-radius: 3px; }
+    .scrollbar-thin::-webkit-scrollbar-thumb:hover { background: #52525b; }
+    .msg-in { animation: msgIn 0.25s ease-out; }
+    .msg-out { animation: msgOut 0.25s ease-out; }
+    @keyframes msgIn { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    @keyframes msgOut { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+    .pulse-dot { animation: pulse 1.2s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 0.4; } 50% { opacity: 1; } }
+    .card { background: linear-gradient(180deg, rgba(28,28,31,0.9) 0%, rgba(20,20,22,0.95) 100%); box-shadow: 0 1px 0 0 rgba(255,255,255,0.04), 0 4px 24px -4px rgba(0,0,0,0.4); }
+    .card-user { background: linear-gradient(135deg, rgba(212,175,55,0.18) 0%, rgba(212,175,55,0.08) 100%); box-shadow: 0 1px 0 0 rgba(255,255,255,0.06), 0 2px 8px -2px rgba(0,0,0,0.2); }
+    .input-wrap { background: linear-gradient(180deg, rgba(28,28,31,0.6) 0%, rgba(20,20,22,0.8) 100%); box-shadow: 0 1px 0 0 rgba(255,255,255,0.04), inset 0 1px 2px 0 rgba(0,0,0,0.2); }
+    .input-wrap:focus-within { box-shadow: 0 0 0 1px rgba(212,175,55,0.4), 0 0 16px -4px rgba(212,175,55,0.15); }
+    .btn-send { box-shadow: 0 2px 8px -2px rgba(212,175,55,0.4), 0 1px 0 0 rgba(255,255,255,0.1) inset; }
+    .btn-send:hover { box-shadow: 0 4px 16px -4px rgba(212,175,55,0.5), 0 1px 0 0 rgba(255,255,255,0.15) inset; }
+    .markdown-body { font-size: 0.9375rem; line-height: 1.6; }
+    .markdown-body h1, .markdown-body h2, .markdown-body h3 { font-weight: 600; margin-top: 1em; margin-bottom: 0.5em; }
+    .markdown-body h1 { font-size: 1.25rem; }
+    .markdown-body h2 { font-size: 1.125rem; }
+    .markdown-body h3 { font-size: 1rem; }
+    .markdown-body p { margin-bottom: 0.75em; }
+    .markdown-body p:last-child { margin-bottom: 0; }
+    .markdown-body ul, .markdown-body ol { margin: 0.5em 0; padding-left: 1.5em; }
+    .markdown-body li { margin: 0.25em 0; }
+    .markdown-body code { background: rgba(255,255,255,0.08); padding: 0.2em 0.4em; border-radius: 0.25rem; font-size: 0.9em; }
+    .markdown-body pre { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.08); border-radius: 0.5rem; padding: 0.75rem 1rem; overflow-x: auto; margin: 0.75em 0; }
+    .markdown-body pre code { background: none; padding: 0; }
+    .markdown-body blockquote { border-left: 3px solid #D4AF37; padding-left: 1rem; margin: 0.75em 0; color: #a1a1aa; }
+    .markdown-body a { color: #D4AF37; text-decoration: none; }
+    .markdown-body a:hover { text-decoration: underline; }
+    .markdown-body table { border-collapse: collapse; width: 100%; margin: 0.75em 0; }
+    .markdown-body th, .markdown-body td { border: 1px solid rgba(255,255,255,0.12); padding: 0.35em 0.6em; text-align: left; }
+    .markdown-body th { font-weight: 600; }
+  </style>
+</head>
+<body class="min-h-screen bg-surface text-gray-100 font-sans antialiased flex flex-col">
+  <header class="flex-shrink-0 border-b border-white/[0.06] sticky top-0 z-10 card">
+    <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-brand/20 to-brand/5 border border-brand/20 flex items-center justify-center shadow-glow-sm">
+          <svg class="w-5 h-5 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
+          </svg>
+        </div>
+        <span class="font-semibold text-white tracking-tight">JW-bot</span>
+      </div>
+      <button type="button" id="btn-system" class="p-2.5 rounded-xl text-mute hover:text-brand-light hover:bg-white/5 border border-transparent hover:border-white/10 transition-all duration-200 cursor-pointer" title="自定义系统提示词">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 2.31 1.04 1.74 2.942c-.571 1.9-1.905 2.675-3.33 2.675c-.425 0-.833-.052-1.235-.15a1.724 1.724 0 00-2.572 1.065c-.94 1.543.94 2.31 2.942 1.74c1.9-.571 2.675-1.905 2.675-3.33c0-.425-.052-.833-.15-1.235a1.724 1.724 0 001.065-2.572c-1.543-.94-2.31.94-1.74 2.942c.571 1.9 1.905 2.675 3.33 2.675z" />
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="chat" class="flex-1 overflow-y-auto scrollbar-thin max-w-3xl w-full mx-auto px-4 py-8 space-y-6">
+    <div id="welcome" class="text-center py-16">
+      <div class="inline-flex w-14 h-14 rounded-2xl bg-gradient-to-br from-brand/15 to-brand/5 border border-brand/20 items-center justify-center mb-4 shadow-glow-sm">
+        <svg class="w-7 h-7 text-brand/80" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>
+      </div>
+      <p class="text-mute text-sm font-medium">多轮对话 · 长期记忆 · 可控人格</p>
+      <p class="text-gray-500 mt-2 text-sm">输入消息开始，例如告诉它「我是后端工程师」会写入记忆</p>
+    </div>
+    <div id="messages" class="space-y-5 hidden"></div>
+  </main>
+
+  <div id="typing" class="max-w-3xl w-full mx-auto px-4 py-2 hidden">
+    <div class="flex items-center gap-2 text-mute text-sm">
+      <span class="flex gap-1"><span class="w-2 h-2 rounded-full bg-brand pulse-dot"></span><span class="w-2 h-2 rounded-full bg-brand pulse-dot" style="animation-delay: 0.2s"></span><span class="w-2 h-2 rounded-full bg-brand pulse-dot" style="animation-delay: 0.4s"></span></span>
+      <span>正在思考...</span>
+    </div>
+  </div>
+
+  <footer class="flex-shrink-0 border-t border-white/[0.06] card">
+    <form id="form" class="max-w-3xl mx-auto px-4 py-4">
+      <div class="flex gap-3 items-end">
+        <div class="flex-1 min-h-[44px] max-h-32 rounded-xl border border-white/10 input-wrap px-4 py-3 transition-shadow duration-200">
+          <textarea
+            id="input"
+            rows="1"
+            placeholder="输入消息..."
+            class="w-full bg-transparent text-gray-100 placeholder-gray-500 focus:outline-none resize-none scrollbar-thin min-h-[1.5rem]"
+          ></textarea>
+        </div>
+        <button
+          type="submit"
+          id="send"
+          class="flex-shrink-0 p-3 rounded-xl bg-brand hover:bg-brand-light text-panel font-medium btn-send transition-all duration-200 cursor-pointer focus:outline-none focus:ring-2 focus:ring-brand focus:ring-offset-2 focus:ring-offset-surface disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+          title="发送"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8" />
+          </svg>
+        </button>
+      </div>
+    </form>
+  </footer>
+
+  <div id="modal-system" class="fixed inset-0 z-20 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm" aria-hidden="true">
+    <div class="card border border-white/[0.08] rounded-2xl w-full max-w-lg max-h-[80vh] flex flex-col">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-white/[0.08]">
+        <span class="font-medium text-white">系统提示词（可选）</span>
+        <button type="button" id="modal-close" class="p-2 rounded-lg text-mute hover:text-white hover:bg-white/5 transition-colors duration-200 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="px-4 pt-3 pb-2 border-b border-border/70 flex flex-col gap-2">
+        <label for="preset-select" class="text-xs text-mute">提示词方案</label>
+        <div class="flex gap-2 items-center">
+          <select id="preset-select" class="flex-1 px-3 py-2 rounded-lg bg-white/5 border border-border text-sm text-gray-100 focus:outline-none focus:ring-2 focus:ring-brand/50">
+          </select>
+          <button type="button" id="preset-new" class="px-2 py-1 rounded-lg text-xs bg-white/5 hover:bg-white/10 text-gray-200 border border-border cursor-pointer">新建</button>
+          <button type="button" id="preset-rename" class="px-2 py-1 rounded-lg text-xs bg-white/5 hover:bg-white/10 text-gray-200 border border-border cursor-pointer">重命名</button>
+          <button type="button" id="preset-delete" class="px-2 py-1 rounded-lg text-xs bg-white/5 hover:bg-red-500/20 text-red-300 border border-border cursor-pointer">删除</button>
+        </div>
+      </div>
+      <div class="p-4 flex-1 overflow-y-auto scrollbar-thin">
+        <textarea id="system-prompt" rows="4" class="w-full px-4 py-3 rounded-xl bg-white/5 border border-border text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brand/50 resize-none" placeholder="例如：你是一个冷静、直接的技术顾问。">你是一个冷静、直接的技术顾问。</textarea>
+      </div>
+      <div class="px-4 py-3 border-t border-border flex justify-end">
+        <button type="button" id="modal-save" class="px-4 py-2 rounded-xl bg-brand hover:bg-amber-500 text-panel font-medium transition-colors duration-200 cursor-pointer">保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新建提示词弹窗 -->
+  <div id="modal-new-preset" class="fixed inset-0 z-30 hidden items-center justify-center p-4 bg-black/60 backdrop-blur-sm" aria-hidden="true">
+    <div class="card border border-white/[0.08] rounded-2xl w-full max-w-lg max-h-[85vh] flex flex-col">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-white/[0.08]">
+        <span class="font-medium text-white">新建提示词</span>
+        <button type="button" id="modal-new-preset-close" class="p-2 rounded-lg text-mute hover:text-white hover:bg-white/5 transition-colors duration-200 cursor-pointer">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" /></svg>
+        </button>
+      </div>
+      <div class="p-4 flex-1 overflow-y-auto scrollbar-thin flex flex-col gap-3">
+        <div>
+          <label for="new-preset-name" class="block text-xs text-mute mb-1">方案名称</label>
+          <input type="text" id="new-preset-name" placeholder="例如：技术顾问" class="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-border text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brand/50" />
+        </div>
+        <div class="flex-1 min-h-0 flex flex-col">
+          <label for="new-preset-content" class="block text-xs text-mute mb-1">提示词内容</label>
+          <textarea id="new-preset-content" rows="6" placeholder="例如：你是一个冷静、直接的技术顾问。" class="w-full px-4 py-3 rounded-xl bg-white/5 border border-border text-gray-100 placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-brand/50 resize-none scrollbar-thin"></textarea>
+        </div>
+      </div>
+      <div class="px-4 py-3 border-t border-border flex justify-end gap-2">
+        <button type="button" id="modal-new-preset-cancel" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-200 border border-border transition-colors duration-200 cursor-pointer">取消</button>
+        <button type="button" id="modal-new-preset-confirm" class="px-4 py-2 rounded-xl bg-brand hover:bg-amber-500 text-panel font-medium transition-colors duration-200 cursor-pointer">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = '';
+    const chatEl = document.getElementById('chat');
+    const welcomeEl = document.getElementById('welcome');
+    const messagesEl = document.getElementById('messages');
+    const typingEl = document.getElementById('typing');
+    const form = document.getElementById('form');
+    const input = document.getElementById('input');
+    const sendBtn = document.getElementById('send');
+    const modal = document.getElementById('modal-system');
+    const systemPromptEl = document.getElementById('system-prompt');
+    const presetSelectEl = document.getElementById('preset-select');
+    const presetNewBtn = document.getElementById('preset-new');
+    const presetRenameBtn = document.getElementById('preset-rename');
+    const presetDeleteBtn = document.getElementById('preset-delete');
+    const modalNewPreset = document.getElementById('modal-new-preset');
+    const newPresetNameEl = document.getElementById('new-preset-name');
+    const newPresetContentEl = document.getElementById('new-preset-content');
+    let messages = [];
+    let systemPrompt = '你是一个冷静、直接的技术顾问。';
+    const PRESET_STORAGE_KEY = 'jwbot_system_presets_v1';
+    let promptPresets = [];
+    let activePresetId = null;
+
+    function hideWelcome() {
+      welcomeEl.classList.add('hidden');
+      messagesEl.classList.remove('hidden');
+    }
+
+    function loadPresets() {
+      try {
+        const raw = localStorage.getItem(PRESET_STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.presets)) {
+          promptPresets = parsed.presets;
+          activePresetId = parsed.activeId || (parsed.presets[0] && parsed.presets[0].id) || null;
+        }
+      } catch (_) {
+        // ignore
+      }
+    }
+
+    function savePresets() {
+      try {
+        localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify({
+          presets: promptPresets,
+          activeId: activePresetId,
+        }));
+      } catch (_) {
+        // ignore
+      }
+    }
+
+    function ensureDefaultPreset() {
+      if (!promptPresets || promptPresets.length === 0) {
+        promptPresets = [{
+          id: 'default',
+          name: '默认：冷静技术顾问',
+          content: '你是一个冷静、直接的技术顾问。',
+        }];
+        activePresetId = 'default';
+      }
+      if (!activePresetId) {
+        activePresetId = promptPresets[0].id;
+      }
+    }
+
+    function renderPresetOptions() {
+      if (!presetSelectEl) return;
+      presetSelectEl.innerHTML = '';
+      promptPresets.forEach(p => {
+        const opt = document.createElement('option');
+        opt.value = p.id;
+        opt.textContent = p.name;
+        presetSelectEl.appendChild(opt);
+      });
+      if (activePresetId) {
+        presetSelectEl.value = activePresetId;
+      }
+    }
+
+    function getActivePreset() {
+      return promptPresets.find(p => p.id === activePresetId) || null;
+    }
+
+    function applyActivePresetToUI() {
+      const preset = getActivePreset();
+      if (!preset) return;
+      systemPrompt = preset.content || '你是一个冷静、直接的技术顾问。';
+      if (systemPromptEl) {
+        systemPromptEl.value = systemPrompt;
+      }
+    }
+
+    // 初始化提示词配置
+    loadPresets();
+    ensureDefaultPreset();
+    renderPresetOptions();
+    applyActivePresetToUI();
+
+    marked.setOptions({ gfm: true, breaks: true });
+
+    function renderMarkdown(s) {
+      if (!s) return '';
+      if (typeof marked === 'undefined') return escapeHtml(s);
+      const raw = marked.parse(s, { async: false });
+      if (typeof DOMPurify !== 'undefined') {
+        return DOMPurify.sanitize(raw, { ALLOWED_TAGS: ['p','br','strong','em','code','pre','ul','ol','li','h1','h2','h3','h4','blockquote','a','table','thead','tbody','tr','th','td','hr'] });
+      }
+      return escapeHtml(s);
+    }
+
+    function appendMessage(role, content, animate = true) {
+      hideWelcome();
+      const div = document.createElement('div');
+      div.className = animate ? (role === 'user' ? 'msg-out' : 'msg-in') : '';
+      div.setAttribute('data-role', role);
+      const isUser = role === 'user';
+      const body = isUser
+        ? `<div class="whitespace-pre-wrap break-words text-sm">${escapeHtml(content)}</div>`
+        : `<div class="markdown-body break-words">${renderMarkdown(content)}</div>`;
+      div.innerHTML = `
+        <div class="flex ${isUser ? 'justify-end' : 'justify-start'}">
+          <div class="max-w-[85%] ${isUser ? 'card-user text-gray-100 rounded-2xl rounded-br-md' : 'card text-gray-200 rounded-2xl rounded-bl-md border border-white/[0.06]'} px-4 py-3">
+            ${body}
+          </div>
+        </div>
+      `;
+      messagesEl.appendChild(div);
+      chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    /** 创建占位助手消息，返回内容容器（流式时逐字更新，结束后替换为 Markdown）。 */
+    function createStreamingMessageContainer() {
+      hideWelcome();
+      const wrap = document.createElement('div');
+      wrap.className = 'msg-in';
+      wrap.setAttribute('data-role', 'assistant');
+      wrap.innerHTML = `
+        <div class="flex justify-start">
+          <div class="max-w-[85%] card text-gray-200 rounded-2xl rounded-bl-md border border-white/[0.06] px-4 py-3">
+            <div class="streaming-body whitespace-pre-wrap break-words text-sm min-h-[1em]"></div>
+          </div>
+        </div>
+      `;
+      messagesEl.appendChild(wrap);
+      const body = wrap.querySelector('.streaming-body');
+      return body;
+    }
+
+    function escapeHtml(s) {
+      const div = document.createElement('div');
+      div.textContent = s;
+      return div.innerHTML;
+    }
+
+    function setLoading(on) {
+      sendBtn.disabled = input.disabled = on;
+      typingEl.classList.toggle('hidden', !on);
+      if (on) chatEl.scrollTop = chatEl.scrollHeight;
+    }
+
+    async function submit() {
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+      input.style.height = 'auto';
+      messages.push({ role: 'user', content: text });
+      appendMessage('user', text);
+      setLoading(true);
+      const contentEl = createStreamingMessageContainer();
+      let fullContent = '';
+      try {
+        const res = await fetch(API_BASE + '/api/chat/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            system_prompt: systemPrompt || null,
+            messages: messages.map(m => ({ role: m.role, content: m.content })),
+          }),
+        });
+        if (!res.ok) throw new Error(await res.text() || res.statusText);
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let lineBuf = '';
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          lineBuf += decoder.decode(value, { stream: true });
+          const lines = lineBuf.split('\n');
+          lineBuf = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            try {
+              const obj = JSON.parse(line);
+              if (obj.content != null) {
+                fullContent += obj.content;
+                contentEl.textContent = fullContent;
+                contentEl.classList.remove('markdown-body');
+                contentEl.classList.add('whitespace-pre-wrap');
+                chatEl.scrollTop = chatEl.scrollHeight;
+              }
+              if (obj.done) {
+                contentEl.classList.remove('whitespace-pre-wrap', 'text-sm');
+                contentEl.classList.add('markdown-body');
+                contentEl.innerHTML = renderMarkdown(fullContent);
+              }
+            } catch (_) {}
+          }
+        }
+        if (lineBuf.trim()) {
+          try {
+            const obj = JSON.parse(lineBuf);
+            if (obj.content != null) fullContent += obj.content;
+            if (obj.done) {
+              contentEl.classList.remove('whitespace-pre-wrap', 'text-sm');
+              contentEl.classList.add('markdown-body');
+              contentEl.innerHTML = renderMarkdown(fullContent);
+            }
+          } catch (_) {}
+        }
+        if (fullContent) {
+          contentEl.classList.remove('whitespace-pre-wrap', 'text-sm');
+          contentEl.classList.add('markdown-body');
+          contentEl.innerHTML = renderMarkdown(fullContent);
+        }
+        messages.push({ role: 'assistant', content: fullContent });
+      } catch (e) {
+        contentEl.classList.remove('whitespace-pre-wrap', 'text-sm');
+        contentEl.classList.add('markdown-body');
+        contentEl.innerHTML = escapeHtml('请求失败：' + (e.message || '网络错误'));
+      } finally {
+        setLoading(false);
+        chatEl.scrollTop = chatEl.scrollHeight;
+      }
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submit();
+    });
+
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submit();
+      }
+    });
+
+    input.addEventListener('input', () => {
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 128) + 'px';
+    });
+
+    document.getElementById('btn-system').addEventListener('click', () => {
+      // 打开弹窗时刷新列表并同步当前激活提示词
+      ensureDefaultPreset();
+      renderPresetOptions();
+      applyActivePresetToUI();
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    });
+    document.getElementById('modal-close').addEventListener('click', () => {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    });
+    document.getElementById('modal-save').addEventListener('click', () => {
+      const content = systemPromptEl.value.trim() || '你是一个冷静、直接的技术顾问。';
+      systemPrompt = content;
+      ensureDefaultPreset();
+      if (!activePresetId) activePresetId = promptPresets[0].id;
+      const preset = getActivePreset();
+      if (preset) {
+        preset.content = content;
+      } else {
+        const id = String(Date.now());
+        promptPresets.push({ id, name: '新提示词', content });
+        activePresetId = id;
+      }
+      savePresets();
+      renderPresetOptions();
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    });
+
+    // 提示词方案相关按钮
+    if (presetSelectEl) {
+      presetSelectEl.addEventListener('change', () => {
+        activePresetId = presetSelectEl.value || activePresetId;
+        applyActivePresetToUI();
+        savePresets();
+      });
+    }
+
+    if (presetNewBtn) {
+      presetNewBtn.addEventListener('click', () => {
+        newPresetNameEl.value = '';
+        newPresetContentEl.value = '你是一个冷静、直接的技术顾问。';
+        modalNewPreset.classList.remove('hidden');
+        modalNewPreset.classList.add('flex');
+        setTimeout(() => newPresetNameEl.focus(), 100);
+      });
+    }
+
+    function closeModalNewPreset() {
+      modalNewPreset.classList.add('hidden');
+      modalNewPreset.classList.remove('flex');
+    }
+
+    document.getElementById('modal-new-preset-close').addEventListener('click', closeModalNewPreset);
+    document.getElementById('modal-new-preset-cancel').addEventListener('click', closeModalNewPreset);
+    modalNewPreset.addEventListener('click', (e) => { if (e.target === modalNewPreset) closeModalNewPreset(); });
+
+    document.getElementById('modal-new-preset-confirm').addEventListener('click', () => {
+      const name = newPresetNameEl.value.trim() || '新提示词';
+      const content = newPresetContentEl.value.trim() || '你是一个冷静、直接的技术顾问。';
+      const id = String(Date.now());
+      promptPresets.push({ id, name, content });
+      activePresetId = id;
+      systemPrompt = content;
+      if (systemPromptEl) systemPromptEl.value = content;
+      savePresets();
+      renderPresetOptions();
+      closeModalNewPreset();
+    });
+
+    if (presetRenameBtn) {
+      presetRenameBtn.addEventListener('click', () => {
+        const preset = getActivePreset();
+        if (!preset) return;
+        const name = window.prompt('重命名提示词：', preset.name || '提示词');
+        if (!name) return;
+        preset.name = name;
+        savePresets();
+        renderPresetOptions();
+      });
+    }
+
+    if (presetDeleteBtn) {
+      presetDeleteBtn.addEventListener('click', () => {
+        if (!promptPresets || promptPresets.length <= 1) {
+          window.alert('至少保留一个提示词方案。');
+          return;
+        }
+        const preset = getActivePreset();
+        if (!preset) return;
+        if (!window.confirm(`确定删除提示词「${preset.name}」吗？`)) return;
+        promptPresets = promptPresets.filter(p => p.id !== preset.id);
+        activePresetId = promptPresets[0].id;
+        savePresets();
+        renderPresetOptions();
+        applyActivePresetToUI();
+      });
+    }
+    modal.addEventListener('click', (e) => { if (e.target === modal) { modal.classList.add('hidden'); modal.classList.remove('flex'); } });
+  </script>
+</body>
+</html>
